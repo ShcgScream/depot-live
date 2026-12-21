@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flowreel – Bilder & Ideen zu Videos</title>
+<meta name="theme-color" content="#0d0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flowreel">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt="" width="32" height="32"><span>Flowreel</span><em id="modelBadge">Wan</em></div>
+  <button class="icon-btn" id="openSettings" aria-label="Einstellungen">⚙︎</button>
+</header>
+
+<main>
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-mode="image">Bild → Video</button>
+      <button role="tab" class="tab" data-mode="idea">Idee → Video</button>
+    </div>
+
+    <div id="imageZone">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*" hidden>
+        <div class="drop-empty" id="dropEmpty"><b>Bild hochladen</b><span>Antippen oder hierher ziehen</span></div>
+        <div class="drop-full" id="dropFull" hidden>
+          <img id="thumb" alt="">
+          <div><b id="fileName"></b><span>Bild hinzugefügt</span></div>
+          <button type="button" class="link" id="clearImg">Entfernen</button>
+        </div>
+      </label>
+    </div>
+
+    <textarea id="prompt" rows="3" placeholder="Beschreibe die Szene … z. B. „Langsamer Drohnenflug, goldene Stunde“"></textarea>
+
+    <div class="opts">
+      <label>Modell<select id="model"></select></label>
+      <label>Dauer<select id="duration"><option>5</option><option>8</option><option>10</option></select></label>
+      <label>Format<select id="aspect"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option></select></label>
+      <label>Auflösung<select id="resolution"><option>720p</option><option>1080p</option><option>480p</option></select></label>
+    </div>
+
+    <button class="primary" id="generate">✦ Generieren</button>
+
+    <div class="stage" id="stage">
+      <div class="stage-empty" id="stageEmpty">Dein Video erscheint hier</div>
+      <div class="progress" id="progress" hidden>
+        <div class="bar"><i id="bar"></i></div>
+        <span id="progressText">Wird erstellt …</span>
+      </div>
+      <video id="player" controls playsinline loop hidden></video>
+    </div>
+    <div class="row" id="resultActions" hidden>
+      <a class="ghost" id="download" download="flowreel.mp4">Herunterladen</a>
+      <button class="ghost" id="share">Teilen</button>
+    </div>
+    <p class="err" id="err" hidden></p>
+  </section>
+
+  <section>
+    <h2>Deine Videos</h2>
+    <div class="grid" id="gallery"></div>
+    <p class="muted" id="galleryEmpty">Noch keine Videos.</p>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h3>Einstellungen</h3>
+    <label>OpenRouter API-Key
+      <input type="password" id="orKey" placeholder="sk-or-v1-…" autocomplete="off">
+    </label>
+    <p class="muted small">Key unter openrouter.ai/keys erstellen. Er bleibt nur auf diesem Gerät gespeichert.</p>
+    <details>
+      <summary>Supabase (optional, für Cloud-Speicher)</summary>
+      <label>Projekt-URL<input id="sbUrl" placeholder="https://xxxx.supabase.co"></label>
+      <label>Publishable / anon key<input id="sbKey" placeholder="eyJ… oder sb_publishable_…"></label>
+    </details>
+    <div class="row end">
+      <button value="cancel" class="ghost">Abbrechen</button>
+      <button value="save" class="primary small" id="saveSettings">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="install" id="installHint" hidden>
+  Zum Home-Bildschirm hinzufügen: <b>Teilen → Zum Home-Bildschirm</b>
+  <button class="link" id="installBtn" hidden>Installieren</button>
+  <button class="link" id="closeHint">✕</button>
+</div>
+
+<script src="supabase.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
