@@ -87,7 +87,7 @@ $('settings').addEventListener('close', () => {
   store.set('orKey', $('orKey').value.trim());
   store.set('sbUrl', $('sbUrl').value.trim());
   store.set('sbKey', $('sbKey').value.trim());
-  initSupabase(); loadModels();
+  initSupabase(); loadModels(); loadBalance();
 });
 
 /* ---------- Models ---------- */
@@ -97,7 +97,13 @@ async function loadModels() {
     const r = await fetch(OR + '/videos/models', { headers: authHeaders() });
     if (r.ok) {
       const j = await r.json();
-      const all = (j.data || j.models || j || []).map((m) => m.id || m.slug).filter(Boolean);
+      const list = j.data || j.models || j || [];
+      list.forEach((m) => {
+        const pr = m.pricing || {};
+        const v = Number(pr.per_second ?? pr.video_per_second ?? pr.second ?? pr.video);
+        if ((m.id || m.slug) && v > 0) PRICE_PER_SEC[m.id || m.slug] = v;
+      });
+      const all = list.map((m) => m.id || m.slug).filter(Boolean);
       const wan = all.filter((id) => /wan/i.test(id));
       if (wan.length) ids = [...new Set([...wan.sort().reverse(), ...all])];
       else if (all.length) ids = all;
@@ -109,7 +115,31 @@ async function loadModels() {
   updateBadge();
 }
 $('model').addEventListener('change', () => { store.set('model', $('model').value); updateBadge(); });
-function updateBadge() { $('modelBadge').textContent = ($('model').value || 'wan').replace(/^.*\//, ''); }
+const PRICE_PER_SEC = {}; // filled from /videos/models when available
+const DEFAULT_PRICE = 0.10; // USD per second (OpenRouter list price for Wan 2.7)
+function pricePerSec() { return PRICE_PER_SEC[$('model').value] ?? DEFAULT_PRICE; }
+function estimate() { return pricePerSec() * Number($('duration').value); }
+let balanceUsd = null;
+function updateCost() {
+  const est = estimate();
+  let t = `Geschätzte Kosten: ≈ ${est.toFixed(2)} $`;
+  if (balanceUsd != null) t += ` · reicht für ca. ${Math.max(0, Math.floor(balanceUsd / est))} solcher Videos`;
+  $('cost').textContent = t;
+}
+async function loadBalance() {
+  if (!store.get('orKey')) { $('balance').textContent = ''; balanceUsd = null; return updateCost(); }
+  try {
+    const r = await fetch(OR + '/credits', { headers: authHeaders() });
+    if (r.ok) {
+      const d = (await r.json()).data || {};
+      balanceUsd = Number(d.total_credits || 0) - Number(d.total_usage || 0);
+      $('balance').textContent = `Guthaben: ${balanceUsd.toFixed(2)} $`;
+    }
+  } catch { /* ignore */ }
+  updateCost();
+}
+['duration', 'resolution'].forEach((i) => $(i).addEventListener('change', updateCost));
+function updateBadge() { updateCost(); $('modelBadge').textContent = ($('model').value || 'wan').replace(/^.*\//, ''); }
 const authHeaders = () => (store.get('orKey') ? { Authorization: 'Bearer ' + store.get('orKey') } : {});
 
 /* ---------- Generate ---------- */
@@ -152,6 +182,7 @@ async function generate() {
     await saveLocal(item);
     show(blob);
     renderGallery();
+    loadBalance();
     syncCloud(item, body).catch((e) => console.warn('Supabase sync failed', e.message || e));
   } catch (e) {
     showError(e.message || String(e));
@@ -309,5 +340,6 @@ if (/iphone|ipad/i.test(navigator.userAgent) && !standalone && !store.get('hint'
 
 /* ---------- Boot ---------- */
 loadModels();
+loadBalance();
 renderGallery();
 window.addEventListener('load', initSupabase);

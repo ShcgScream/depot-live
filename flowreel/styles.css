@@ -55,3 +55,5 @@ dialog label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var
 details{display:flex;flex-direction:column;gap:10px}summary{cursor:pointer;color:var(--muted);font-size:13px;margin-bottom:10px}
 details label{margin-bottom:10px}
 .install{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.top{gap:10px}.balance{margin-left:auto;font-size:13px;font-weight:600;color:var(--b)}
+.cost{margin:-6px 0 0;font-size:13px;text-align:center}
