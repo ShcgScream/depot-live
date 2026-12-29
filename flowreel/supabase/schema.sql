@@ -1,5 +1,5 @@
--- Flowreel schema. Everything is prefixed "flowreel_" so it can live next to other apps
--- in the same Supabase project. No Supabase Auth is used (no rows in auth.users):
+-- Flowreel schema. Everything is prefixed "flowreel_" for historical reasons; since 2026-12-29
+-- it lives in its own Supabase project. No Supabase Auth is used (no rows in auth.users):
 -- each device has a random secret ID kept in localStorage, and all access goes through
 -- SECURITY DEFINER functions. Tables have RLS on with no policies, so they are not
 -- reachable directly through the API.

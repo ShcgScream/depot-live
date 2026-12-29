@@ -9,7 +9,7 @@ Statische Web-App (PWA): läuft auf Vercel, Netlify oder jedem anderen Static-Ho
 3. Bild hochladen (oder Tab „Idee → Video“), Szene beschreiben, **Generieren**.
 
 ## Supabase
-Ist bereits eingerichtet (Projekt „Myvira“, alles mit Präfix `flowreel_`, Bucket `flowreel-videos`).
+Ist bereits eingerichtet (eigenes Projekt „FlowReel“, Frankfurt, getrennt von Mivyra; alles mit Präfix `flowreel_`, Bucket `flowreel-videos`).
 Ohne Login: Jedes Gerät bekommt eine zufällige ID; Speichern/Lesen läuft über die Funktionen
 `flowreel_save` und `flowreel_list`. Schema: `supabase/schema.sql`.
 

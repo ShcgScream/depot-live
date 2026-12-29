@@ -283,8 +283,8 @@ function hideError() { $('err').hidden = true; }
 /* ---------- Supabase: users, prompts, videos (prefixed flowreel_) ---------- */
 // No Supabase Auth: each device has a random ID stored locally; access goes through RPCs.
 const DEFAULT_SB = {
-  url: 'https://ksvckcbrahvbrzvyckaa.supabase.co',
-  key: 'sb_publishable_LDRhCN1VHBv9TEJUJCq4nQ_uYKLyeLs',
+  url: 'https://ctzbppjksbfbfheziyyv.supabase.co',
+  key: 'sb_publishable_TaRU9TvrkOxrBDhb5kL7hw_njzUI412',
 };
 const BUCKET = 'flowreel-videos';
 function deviceId() {
@@ -293,6 +293,8 @@ function deviceId() {
   return id;
 }
 function initSupabase() {
+  // Umzug 29.12.2026: gespeicherte Adresse des alten Projekts vergessen.
+  if ((store.get('sbUrl') || '').includes('ksvckcbrahvbrzvyckaa')) { store.set('sbUrl', ''); store.set('sbKey', ''); }
   const url = store.get('sbUrl') || DEFAULT_SB.url;
   const key = store.get('sbKey') || DEFAULT_SB.key;
   sb = null;
