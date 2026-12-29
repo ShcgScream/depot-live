@@ -318,7 +318,7 @@ async function listCloud() {
     const rows = await rpc('flowreel_list', { p_token: cloudToken });
     if (!rows.length) return [];
     const { urls } = await storageFn({ action: 'read', paths: rows.map((r) => r.storage_path) });
-    const byPath = Object.fromEntries((urls || []).map((u) => [u.path, absUrl(u.signedUrl)]));
+    const byPath = Object.fromEntries((urls || []).map((u) => [u.path, absUrl(u.signedUrl || u.signedURL)]));
     return rows.filter((r) => byPath[r.storage_path]).map((r) => ({
       id: r.job_id || r.id, prompt: r.prompt || '', mode: r.mode, model: r.model,
       created: Date.parse(r.created_at), url: byPath[r.storage_path],
