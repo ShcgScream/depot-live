@@ -9,7 +9,7 @@ const store = {
 
 let mode = 'image';
 let imageDataUrl = null;
-let sb = null; // Supabase client (optional)
+let orKey = ''; // decrypted OpenRouter key, only in memory after login
 
 /* ---------- IndexedDB: local gallery ---------- */
 const db = new Promise((res, rej) => {
@@ -76,18 +76,14 @@ function downscale(file, max) {
 
 /* ---------- Settings ---------- */
 function openSettings() {
-  $('orKey').value = store.get('orKey');
-  $('sbUrl').value = store.get('sbUrl') || DEFAULT_SB.url;
-  $('sbKey').value = store.get('sbKey') || DEFAULT_SB.key;
+  $('orKey').value = orKey;
   $('settings').showModal();
 }
 $('openSettings').addEventListener('click', openSettings);
 $('settings').addEventListener('close', () => {
   if ($('settings').returnValue !== 'save') return;
-  store.set('orKey', $('orKey').value.trim());
-  store.set('sbUrl', $('sbUrl').value.trim());
-  store.set('sbKey', $('sbKey').value.trim());
-  initSupabase(); loadModels(); loadBalance();
+  orKey = $('orKey').value.trim();
+  saveVault().then(() => { loadModels(); loadBalance(); });
 });
 
 /* ---------- Models ---------- */
@@ -127,7 +123,7 @@ function updateCost() {
   $('cost').textContent = t;
 }
 async function loadBalance() {
-  if (!store.get('orKey')) { $('balance').textContent = ''; balanceUsd = null; return updateCost(); }
+  if (!orKey) { $('balance').textContent = ''; balanceUsd = null; return updateCost(); }
   try {
     const r = await fetch(OR + '/credits', { headers: authHeaders() });
     if (r.ok) {
@@ -140,14 +136,14 @@ async function loadBalance() {
 }
 ['duration', 'resolution'].forEach((i) => $(i).addEventListener('change', updateCost));
 function updateBadge() { updateCost(); $('modelBadge').textContent = ($('model').value || 'wan').replace(/^.*\//, ''); }
-const authHeaders = () => (store.get('orKey') ? { Authorization: 'Bearer ' + store.get('orKey') } : {});
+const authHeaders = () => (orKey ? { Authorization: 'Bearer ' + orKey } : {});
 
 /* ---------- Generate ---------- */
 $('generate').addEventListener('click', generate);
 
 async function generate() {
   hideError();
-  const key = store.get('orKey');
+  const key = orKey;
   const prompt = $('prompt').value.trim();
   if (!key) return openSettings();
   if (mode === 'image' && !imageDataUrl) return showError('Bitte zuerst ein Bild hochladen.');
@@ -183,7 +179,7 @@ async function generate() {
     show(blob);
     renderGallery();
     loadBalance();
-    syncCloud(item, body).catch((e) => console.warn('Supabase sync failed', e.message || e));
+    syncCloud(item, body).catch((e) => console.warn('Cloud sync failed', e.message));
   } catch (e) {
     showError(e.message || String(e));
   } finally {
@@ -280,53 +276,149 @@ function setBusy(on, text, pct) {
 function showError(m) { $('err').textContent = m; $('err').hidden = false; }
 function hideError() { $('err').hidden = true; }
 
-/* ---------- Supabase: users, prompts, videos (prefixed flowreel_) ---------- */
-// No Supabase Auth: each device has a random ID stored locally; access goes through RPCs.
-const DEFAULT_SB = {
-  url: 'https://ctzbppjksbfbfheziyyv.supabase.co',
-  key: 'sb_publishable_TaRU9TvrkOxrBDhb5kL7hw_njzUI412',
-};
+/* ---------- Cloud (own Supabase project "FlowReel") ---------- */
+const CLOUD = { url: 'https://ctzbppjksbfbfheziyyv.supabase.co', key: 'sb_publishable_TaRU9TvrkOxrBDhb5kL7hw_njzUI412' };
 const BUCKET = 'flowreel-videos';
+let cloudToken = sessionStorage.getItem('flowreel.token') || '';
+const cloudHeaders = { apikey: CLOUD.key, 'Content-Type': 'application/json' };
+async function rpc(name, args) {
+  const r = await fetch(`${CLOUD.url}/rest/v1/rpc/${name}`, { method: 'POST', headers: cloudHeaders, body: JSON.stringify(args) });
+  const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; }
+  if (!r.ok) { const e = new Error(j?.message || 'Serverfehler ' + r.status); e.server = true; throw e; }
+  return j;
+}
+async function storageFn(body) {
+  const r = await fetch(`${CLOUD.url}/functions/v1/flowreel-storage`, { method: 'POST', headers: cloudHeaders, body: JSON.stringify({ token: cloudToken, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Speicherfehler ' + r.status);
+  return j;
+}
+const absUrl = (u) => (u && u.startsWith('/') ? CLOUD.url + '/storage/v1' + u : u);
 function deviceId() {
   let id = store.get('device');
   if (!id) { id = crypto.randomUUID(); store.set('device', id); }
   return id;
 }
-function initSupabase() {
-  // Umzug 29.12.2026: gespeicherte Adresse des alten Projekts vergessen.
-  if ((store.get('sbUrl') || '').includes('ksvckcbrahvbrzvyckaa')) { store.set('sbUrl', ''); store.set('sbKey', ''); }
-  const url = store.get('sbUrl') || DEFAULT_SB.url;
-  const key = store.get('sbKey') || DEFAULT_SB.key;
-  sb = null;
-  if (!url || !key || !window.supabase) return;
-  sb = window.supabase.createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  renderGallery();
-}
-
 async function syncCloud(item, body) {
-  if (!sb) return;
+  if (!cloudToken) return;
   const dev = deviceId();
   const path = `${dev}/${item.id.replace(/[^\w.-]/g, '_')}.mp4`;
-  const { error: ue } = await sb.storage.from(BUCKET).upload(path, item.blob, { contentType: item.blob.type || 'video/mp4' });
-  if (ue && !/exists|duplicate/i.test(ue.message)) throw ue;
-  const { error } = await sb.rpc('flowreel_save', {
-    p_device: dev, p_mode: item.mode, p_prompt: item.prompt, p_model: body.model,
+  const up = await storageFn({ action: 'upload', path });
+  const put = await fetch(absUrl(up.signedUrl), { method: 'PUT', headers: { 'Content-Type': item.blob.type || 'video/mp4', 'x-upsert': 'true' }, body: item.blob });
+  if (!put.ok) throw new Error('Upload fehlgeschlagen ' + put.status);
+  await rpc('flowreel_save', {
+    p_token: cloudToken, p_device: dev, p_mode: item.mode, p_prompt: item.prompt, p_model: body.model,
     p_settings: { duration: body.duration, resolution: body.resolution, aspect_ratio: body.aspect_ratio },
     p_job_id: item.id, p_storage_path: path,
   });
-  if (error) throw error;
+}
+async function listCloud() {
+  if (!cloudToken) return [];
+  try {
+    const rows = await rpc('flowreel_list', { p_token: cloudToken });
+    if (!rows.length) return [];
+    const { urls } = await storageFn({ action: 'read', paths: rows.map((r) => r.storage_path) });
+    const byPath = Object.fromEntries((urls || []).map((u) => [u.path, absUrl(u.signedUrl)]));
+    return rows.filter((r) => byPath[r.storage_path]).map((r) => ({
+      id: r.job_id || r.id, prompt: r.prompt || '', mode: r.mode, model: r.model,
+      created: Date.parse(r.created_at), url: byPath[r.storage_path],
+    }));
+  } catch (e) { console.warn('Cloud list failed', e.message); return []; }
 }
 
-async function listCloud() {
-  if (!sb) return [];
-  const { data, error } = await sb.rpc('flowreel_list', { p_device: deviceId() });
-  if (error) { console.warn('Supabase list failed', error.message); return []; }
-  return data.map((r) => ({
-    id: r.job_id || r.id, prompt: r.prompt || '', mode: r.mode, model: r.model,
-    created: Date.parse(r.created_at),
-    url: sb.storage.from(BUCKET).getPublicUrl(r.storage_path).data.publicUrl,
-  }));
+/* ---------- Login: server-checked password + locally encrypted API key ---------- */
+// The password is never stored. PBKDF2 derives a verifier and an AES-GCM key from it;
+// the OpenRouter key is kept encrypted with that AES key.
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = (u8) => btoa(String.fromCharCode(...new Uint8Array(u8)));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+let aesKey = null;
+async function derive(password, salt) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, 512));
+  const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return { key, verifier: b64(bits.slice(32)) };
 }
+const getVault = () => { try { return JSON.parse(store.get('vault') || 'null'); } catch { return null; } };
+async function saveVault(password) {
+  let v = getVault();
+  if (password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const d = await derive(password, salt);
+    aesKey = d.key; v = { salt: b64(salt), verifier: d.verifier };
+  }
+  if (!aesKey || !v) return;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  v.iv = b64(iv);
+  v.data = b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, enc.encode(orKey)));
+  store.set('vault', JSON.stringify(v));
+}
+async function unlock(password) {
+  const v = getVault();
+  const d = await derive(password, unb64(v.salt));
+  if (d.verifier !== v.verifier) return false;
+  aesKey = d.key;
+  orKey = v.data ? dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(v.iv) }, aesKey, unb64(v.data))) : '';
+  return true;
+}
+function showLock() {
+  $('lockTitle').textContent = 'Anmelden';
+  $('lockHint').textContent = 'Gib dein Flowreel-Passwort ein.';
+  $('lockPass2').hidden = true;
+  $('lockPass').value = ''; $('lockErr').hidden = true;
+  $('lock').hidden = false; document.body.classList.add('locked');
+  setTimeout(() => $('lockPass').focus(), 50);
+}
+$('lockForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const pw = $('lockPass').value, err = $('lockErr'), btn = $('lockBtn');
+  const fail = (m) => { err.textContent = m; err.hidden = false; $('lockPass').select(); };
+  err.hidden = true; btn.disabled = true;
+  let token = null, offline = false;
+  try { token = await rpc('flowreel_login', { p_password: pw }); }
+  catch (e) { if (e.server) { btn.disabled = false; return fail(e.message); } offline = true; }
+  if (!offline && !token) { btn.disabled = false; return fail('Falsches Passwort.'); }
+  if (offline) {                                   // no connection: check against this device only
+    const ok = getVault() && await unlock(pw).catch(() => false);
+    btn.disabled = false;
+    if (!ok) return fail('Keine Verbindung zum Server und Passwort auf diesem Gerät unbekannt.');
+    return enter();
+  }
+  cloudToken = token; sessionStorage.setItem('flowreel.token', token);
+  if (getVault()) {
+    const ok = await unlock(pw).catch(() => false);
+    if (!ok) { orKey = ''; await saveVault(pw); }   // password was changed elsewhere: key must be entered again
+  } else {
+    orKey = store.get('orKey');                     // take over a key saved before the login existed
+    await saveVault(pw);
+  }
+  localStorage.removeItem('flowreel.orKey');       // never keep it in plain text
+  btn.disabled = false;
+  enter();
+});
+$('lockForgot').hidden = false;
+$('lockForgot').addEventListener('click', () => {
+  alert('Das Passwort lässt sich nur im Supabase-Projekt „FlowReel“ zurücksetzen. Frag Claude danach oder ändere es dort in der Tabelle flowreel_auth.');
+});
+function enter() {
+  $('lock').hidden = true; document.body.classList.remove('locked');
+  loadModels(); loadBalance(); renderGallery();
+  if (!orKey) openSettings();
+}
+$('logout').addEventListener('click', () => {
+  if (cloudToken) rpc('flowreel_logout', { p_token: cloudToken }).catch(() => {});
+  cloudToken = ''; sessionStorage.removeItem('flowreel.token');
+  orKey = ''; aesKey = null;
+  $('gallery').replaceChildren(); $('player').hidden = true; $('player').removeAttribute('src');
+  $('settings').close(); showLock();
+});
+$('changePw').addEventListener('click', async () => {
+  const a = $('newPw').value;
+  if (a.length < 4) { $('pwMsg').textContent = 'Mindestens 4 Zeichen.'; return; }
+  try { await rpc('flowreel_change_password', { p_token: cloudToken, p_new: a }); }
+  catch (e) { $('pwMsg').textContent = e.message; return; }
+  await saveVault(a); $('newPw').value = ''; $('pwMsg').textContent = 'Passwort geändert ✓ (gilt auf allen Geräten)';
+});
 
 /* ---------- PWA ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -341,7 +433,4 @@ const standalone = matchMedia('(display-mode: standalone)').matches || navigator
 if (/iphone|ipad/i.test(navigator.userAgent) && !standalone && !store.get('hint')) $('installHint').hidden = false;
 
 /* ---------- Boot ---------- */
-loadModels();
-loadBalance();
-renderGallery();
-window.addEventListener('load', initSupabase);
+showLock();

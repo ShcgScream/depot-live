@@ -79,11 +79,12 @@
     <label>OpenRouter API-Key
       <input type="password" id="orKey" placeholder="sk-or-v1-…" autocomplete="off">
     </label>
-    <p class="muted small">Key unter openrouter.ai/keys erstellen. Er bleibt nur auf diesem Gerät gespeichert.</p>
+    <p class="muted small">Key unter openrouter.ai/keys erstellen. Er wird mit deinem Passwort verschlüsselt und bleibt nur auf diesem Gerät.</p>
     <details>
-      <summary>Supabase (optional, für Cloud-Speicher)</summary>
-      <label>Projekt-URL<input id="sbUrl" placeholder="https://xxxx.supabase.co"></label>
-      <label>Publishable / anon key<input id="sbKey" placeholder="eyJ… oder sb_publishable_…"></label>
+      <summary>Passwort &amp; Abmelden</summary>
+      <label>Neues Passwort<input type="password" id="newPw" autocomplete="new-password" placeholder="mind. 4 Zeichen"></label>
+      <div class="row"><button type="button" class="ghost" id="changePw">Passwort ändern</button><button type="button" class="ghost" id="logout">Abmelden</button></div>
+      <p class="muted small" id="pwMsg"></p>
     </details>
     <div class="row end">
       <button value="cancel" class="ghost">Abbrechen</button>
@@ -98,7 +99,18 @@
   <button class="link" id="closeHint">✕</button>
 </div>
 
-<script src="supabase.min.js" defer></script>
+<div class="lock" id="lock" hidden>
+  <form class="lockcard" id="lockForm">
+    <img src="icon.svg" alt="" width="64" height="64">
+    <h2 id="lockTitle">Anmelden</h2>
+    <p class="muted" id="lockHint"></p>
+    <input type="password" id="lockPass" placeholder="Passwort" autocomplete="current-password" required>
+    <input type="password" id="lockPass2" placeholder="Passwort wiederholen" autocomplete="new-password" hidden>
+    <p class="err" id="lockErr" hidden></p>
+    <button class="primary" id="lockBtn">Weiter</button>
+    <button type="button" class="link" id="lockForgot" hidden>Passwort vergessen?</button>
+  </form>
+</div>
 <script src="app.js" defer></script>
 </body>
 </html>

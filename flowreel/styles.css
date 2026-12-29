@@ -57,3 +57,9 @@ details label{margin-bottom:10px}
 .install{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13px;display:flex;gap:10px;align-items:center;justify-content:space-between}
 .top{gap:10px}.balance{margin-left:auto;font-size:13px;font-weight:600;color:var(--b)}
 .cost{margin:-6px 0 0;font-size:13px;text-align:center}
+.lock{position:fixed;inset:0;z-index:50;background:radial-gradient(120% 90% at 80% 0%,#20236b,var(--bg) 60%);display:grid;place-items:center;padding:24px}
+.lockcard{width:min(360px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:28px 22px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.lockcard img{margin:0 auto 4px;border-radius:16px}
+.lockcard h2{margin:0;font-size:22px}.lockcard p{margin:0}
+.lockcard input{font-size:16px;text-align:center}
+body.locked main,body.locked .top{filter:blur(8px);pointer-events:none}
